@@ -15,17 +15,45 @@ const (
 	keyValueLensInBytes = lenLenInBytes * 2
 )
 
+// TODO: научиться создавать константы-ошибки
+// const (
+// 	KeyIndexNotFoundError = errors.New("not found position by key in index")
+// )
+
 func main() {
-	dataFile, err := openDataLogFile(dataFilePath)
+	engine, err := OpenV0StorageEngine(Options{
+		dataLogFilePath: dataFilePath,
+	})
 	if err != nil {
 		panic(err)
 	}
-	defer func() {
-		err := dataFile.Close()
-		if err != nil {
-			panic(err)
-		}
-	}()
+
+	engine.Put("1", "One")
+	engine.Put("2", "Two")
+	engine.Put("3", "Three")
+
+	v1, err := engine.Get("1")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(v1)
+	v2, err := engine.Get("2")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(v2)
+	v3, err := engine.Get("3")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(v3)
+
+	engine.Put("2", "TwoV2")
+	v4, err := engine.Get("2")
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(v4)
 }
 
 type V0StorageEngine struct {
@@ -33,11 +61,11 @@ type V0StorageEngine struct {
 	indexes map[string]int64
 }
 
-type NewV0StorageEngineOptions struct {
+type Options struct {
 	dataLogFilePath string
 }
 
-func NewV0StorageEngine(options NewV0StorageEngineOptions) (*V0StorageEngine, error) {
+func OpenV0StorageEngine(options Options) (*V0StorageEngine, error) {
 	if options.dataLogFilePath == "" {
 		return nil, errors.New("dataLogFilePath must be provided")
 	}
@@ -61,18 +89,19 @@ func NewV0StorageEngine(options NewV0StorageEngineOptions) (*V0StorageEngine, er
 }
 
 func (e *V0StorageEngine)Put(key, value string) error {
-	err := e.writeValueByKey(key, value)
-	if err != nil {
-		return err
-	}
-
 	// FIX: может произойти такое, что я запишу ключ-значение в файл, а потом не смогу обновить индекс
 	dataLogFileStat, err := e.dataLogFile.Stat()
 	if err != nil {
 		return err
 	}
+	recordStartPosition := dataLogFileStat.Size()
 
-	err = e.updateIndex(key, dataLogFileStat.Size())
+	err = e.writeValueByKey(key, value)
+	if err != nil {
+		return err
+	}
+
+	err = e.updateIndex(key, recordStartPosition)
 	if err != nil {
 		return err
 	}
@@ -81,7 +110,29 @@ func (e *V0StorageEngine)Put(key, value string) error {
 }
 
 func (e *V0StorageEngine)Get(key string) (string, error) {
-	return "", errors.New("not implemented")
+	recordStartPosition, ok := e.indexes[key]
+	if !ok {
+		return "", errors.New("not found position by key in index")
+	}
+
+	keyValueLensBuffer := make([]byte, keyValueLensInBytes)
+	_, err := e.dataLogFile.ReadAt(keyValueLensBuffer, recordStartPosition)
+	// TODO: подумать, как обрабатывать EOF
+	if err != nil {
+		return "", err
+	}
+	keyLen, valueLen, err := parseKeyValueLens(keyValueLensBuffer)
+	if err != nil {
+		return "", err
+	}
+
+	keyValueBuffer := make([]byte, keyLen + valueLen)
+	_, err = e.dataLogFile.ReadAt(keyValueBuffer, recordStartPosition + keyValueLensInBytes)
+	if err != nil {
+		return "", err
+	}
+
+	return string(keyValueBuffer[keyLen:]), nil
 }
 
 func (e *V0StorageEngine)updateIndex(key string, position int64) error {
@@ -156,27 +207,27 @@ func initIndexesFromDataFile(dataFile *os.File) (map[string]int64, error) {
 	return indexes, nil
 }
 
-func parseKeyValueLens(keyValueLensContent []byte) (uint32, uint32, error) {
-	if (len(keyValueLensContent) != keyValueLensInBytes) {
-		return 0, 0, fmt.Errorf("wrong keyValueLensContent len in bytes, current: %v, must be %v", len(keyValueLensContent), keyValueLensInBytes)
+func parseKeyValueLens(keyValueLensBuffer []byte) (uint32, uint32, error) {
+	if (len(keyValueLensBuffer) != keyValueLensInBytes) {
+		return 0, 0, fmt.Errorf("wrong keyValueLensContent len in bytes, current: %v, must be %v", len(keyValueLensBuffer), keyValueLensInBytes)
 	}
 
-	keyLenBytes := keyValueLensContent[:lenLenInBytes]
-	valuesLenBytes := keyValueLensContent[lenLenInBytes:]
+	keyLenBytes := keyValueLensBuffer[:lenLenInBytes]
+	valuesLenBytes := keyValueLensBuffer[lenLenInBytes:]
 
 	return binary.NativeEndian.Uint32(keyLenBytes),
 		binary.NativeEndian.Uint32(valuesLenBytes),
 		nil
 }
 
-func parseKeyValue(keyValueContent []byte, keyLen, valueLen uint32) (string, string, error) {
+func parseKeyValue(keyValueBuffer []byte, keyLen, valueLen uint32) (string, string, error) {
 	commonKeyValueLen := int(keyLen) + int(valueLen)
-	if (len(keyValueContent) != commonKeyValueLen) {
-		return "", "", fmt.Errorf("wrong keyValueContent len in bytes, current: %v, must be %v", len(keyValueContent), commonKeyValueLen)
+	if (len(keyValueBuffer) != commonKeyValueLen) {
+		return "", "", fmt.Errorf("wrong keyValueContent len in bytes, current: %v, must be %v", len(keyValueBuffer), commonKeyValueLen)
 	}
 
-	keyInBytes := keyValueContent[:keyLen]
-	valueInBytes := keyValueContent[keyLen:]
+	keyInBytes := keyValueBuffer[:keyLen]
+	valueInBytes := keyValueBuffer[keyLen:]
 
 	return string(keyInBytes), string(valueInBytes), nil
 }
