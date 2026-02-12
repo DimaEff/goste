@@ -1,3 +1,7 @@
-go 1.24.5
+go 1.25.7
 
-use ./engines/v0_append_only_log
+use (
+    ./engines/v0_append_only_log
+    ./tests
+    ./benchmarks
+)
