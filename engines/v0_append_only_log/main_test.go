@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/DimaEff/goste/benchmarks"
+	// "github.com/DimaEff/goste/benchmarks"
 	"github.com/DimaEff/goste/tests"
 )
 
@@ -14,7 +14,7 @@ func TestEngineV0(t *testing.T) {
 	if err != nil {
 		panic(err)
 	}
-	tests.StartGetPutEngineTest(t, engine, func(){})
+	tests.StartGetPutEngineTest(t, engine, func() {})
 }
 
 func BenchmarkEngineV0(b *testing.B) {
@@ -24,5 +24,8 @@ func BenchmarkEngineV0(b *testing.B) {
 	if err != nil {
 		panic(err)
 	}
-	benchmarks.BenchEngine(b, engine, func(){})
+	// benchmarks.FillDB()
+	// benchmarks.BenchPut(b, engine.Put, func(){})
+	// benchmarks.BenchGet(b, engine.Get, func(){})
+	// benchmarks.BenchIndexCreating(b, func(){}, func(){})
 }

@@ -11,7 +11,7 @@ import (
 const dataFilePath = "./data.log"
 
 const (
-	lenLenInBytes = 4
+	lenLenInBytes       = 4
 	keyValueLensInBytes = lenLenInBytes * 2
 )
 
@@ -28,37 +28,40 @@ func main() {
 		panic(err)
 	}
 
-	engine.Put("1", "One")
-	engine.Put("2", "Two")
-	engine.Put("3", "Three")
+	// ctx, cancel := context.WithTimeout(context.Background(), time.Second * 30)
+	// defer cancel()
 
-	v1, err := engine.Get("1")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(v1)
-	v2, err := engine.Get("2")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(v2)
-	v3, err := engine.Get("3")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(v3)
+	// engine.Put("1", "One")
+	// engine.Put("2", "Two")
+	// engine.Put("3", "Three")
 
-	engine.Put("2", "TwoV2")
-	v4, err := engine.Get("2")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(v4)
+	// v1, err := engine.Get("1")
+	// if err != nil {
+	// 	panic(err)
+	// }
+	// fmt.Println(v1)
+	// v2, err := engine.Get("2")
+	// if err != nil {
+	// 	panic(err)
+	// }
+	// fmt.Println(v2)
+	// v3, err := engine.Get("3")
+	// if err != nil {
+	// 	panic(err)
+	// }
+	// fmt.Println(v3)
+
+	// engine.Put("2", "TwoV2")
+	// v4, err := engine.Get("2")
+	// if err != nil {
+	// 	panic(err)
+	// }
+	// fmt.Println(v4)
 }
 
 type V0StorageEngine struct {
 	dataLogFile *os.File
-	indexes map[string]int64
+	indexes     map[string]int64
 }
 
 type Options struct {
@@ -82,13 +85,13 @@ func OpenV0StorageEngine(options Options) (*V0StorageEngine, error) {
 
 	storage := V0StorageEngine{
 		dataLogFile: dataLogFile,
-		indexes: indexes,
+		indexes:     indexes,
 	}
 
 	return &storage, nil
 }
 
-func (e *V0StorageEngine)Put(key, value string) error {
+func (e *V0StorageEngine) Put(key, value string) error {
 	// FIX: может произойти такое, что я запишу ключ-значение в файл, а потом не смогу обновить индекс
 	dataLogFileStat, err := e.dataLogFile.Stat()
 	if err != nil {
@@ -109,7 +112,7 @@ func (e *V0StorageEngine)Put(key, value string) error {
 	return nil
 }
 
-func (e *V0StorageEngine)Get(key string) (string, error) {
+func (e *V0StorageEngine) Get(key string) (string, error) {
 	recordStartPosition, ok := e.indexes[key]
 	if !ok {
 		return "", errors.New("not found position by key in index")
@@ -126,8 +129,8 @@ func (e *V0StorageEngine)Get(key string) (string, error) {
 		return "", err
 	}
 
-	keyValueBuffer := make([]byte, keyLen + valueLen)
-	_, err = e.dataLogFile.ReadAt(keyValueBuffer, recordStartPosition + keyValueLensInBytes)
+	keyValueBuffer := make([]byte, keyLen+valueLen)
+	_, err = e.dataLogFile.ReadAt(keyValueBuffer, recordStartPosition+keyValueLensInBytes)
 	if err != nil {
 		return "", err
 	}
@@ -135,7 +138,7 @@ func (e *V0StorageEngine)Get(key string) (string, error) {
 	return string(keyValueBuffer[keyLen:]), nil
 }
 
-func (e *V0StorageEngine)updateIndex(key string, position int64) error {
+func (e *V0StorageEngine) updateIndex(key string, position int64) error {
 	if e.indexes == nil {
 		return errors.New("indexes were not initialized")
 	}
@@ -147,7 +150,7 @@ func (e *V0StorageEngine)updateIndex(key string, position int64) error {
 
 // openDataLogFile opens a data log file(and creates if not exists) with read-write, append flags. WARN openDataLogFile doesnt close the file automatically
 func openDataLogFile(path string) (*os.File, error) {
-	file, err := os.OpenFile(path, os.O_RDWR | os.O_CREATE | os.O_APPEND, 0666)
+	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o666)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +158,7 @@ func openDataLogFile(path string) (*os.File, error) {
 	return file, nil
 }
 
-func (e *V0StorageEngine)writeValueByKey(key, value string) (error) {
+func (e *V0StorageEngine) writeValueByKey(key, value string) error {
 	keyLen := len(key)
 	valueLen := len(value)
 
@@ -186,7 +189,7 @@ func initIndexesFromDataFile(dataFile *os.File) (map[string]int64, error) {
 	offset := 0
 	for offset != len(content) {
 		lenStart := offset
-		lensEnd := offset+keyValueLensInBytes
+		lensEnd := offset + keyValueLensInBytes
 		keyLen, valueLen, err := parseKeyValueLens(
 			content[lenStart:lensEnd],
 		)
@@ -208,7 +211,7 @@ func initIndexesFromDataFile(dataFile *os.File) (map[string]int64, error) {
 }
 
 func parseKeyValueLens(keyValueLensBuffer []byte) (uint32, uint32, error) {
-	if (len(keyValueLensBuffer) != keyValueLensInBytes) {
+	if len(keyValueLensBuffer) != keyValueLensInBytes {
 		return 0, 0, fmt.Errorf("wrong keyValueLensContent len in bytes, current: %v, must be %v", len(keyValueLensBuffer), keyValueLensInBytes)
 	}
 
@@ -222,7 +225,7 @@ func parseKeyValueLens(keyValueLensBuffer []byte) (uint32, uint32, error) {
 
 func parseKeyValue(keyValueBuffer []byte, keyLen, valueLen uint32) (string, string, error) {
 	commonKeyValueLen := int(keyLen) + int(valueLen)
-	if (len(keyValueBuffer) != commonKeyValueLen) {
+	if len(keyValueBuffer) != commonKeyValueLen {
 		return "", "", fmt.Errorf("wrong keyValueContent len in bytes, current: %v, must be %v", len(keyValueBuffer), commonKeyValueLen)
 	}
 
